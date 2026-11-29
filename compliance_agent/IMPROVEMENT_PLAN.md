@@ -1,7 +1,94 @@
-# Examiner improvement plan (for an AI coding assistant)
+# Examiner: review points, answers and improvement plan
 
-Repo: `anvika25/compliance_agent`, commit `91533a0`. Paths are from the repo root; line numbers are as of that commit.
-Every problem below was reproduced. Each task says what to change and how to prove it is done.
+Repo: `anvika25/compliance_agent`, commit `91533a0`.
+**Part 1** is for you: each point, why it matters, and how to answer it in the interview.
+**Part 2** is optional: paste it into an AI coding assistant to fix the points you agree with.
+
+---
+
+# Part 1. Points and answers
+
+**What's already strong (say this first):** safety is built into the tools, not the prompt. The tools are read-only,
+tool inputs are validated, LLM output is checked against the facts, citations are verified, and a human reviews everything.
+The labels for what is built, simulated or only designed are honest. Lead with this.
+
+| # | Point | Why it matters | Suggested answer / fix |
+|---|---|---|---|
+| P1 | `src/rag.py` sits outside `src/examiner/`, so 2 of 4 test files can't import it and the "54 tests pass" claim fails from a fresh clone. The CI file the docs mention is missing | First thing a reviewer runs | Fix before the interview (move the file, add CI). If asked: "an upload mistake; I now run tests from a clean clone before pushing" |
+| P2 | An unrecognised period is replaced silently. "Sept 2026" and "2026-13" both review October. "AML and access control" reviews only access control | In compliance, auditing the wrong period is a serious error | Fix it: default to last month only when no date is given; otherwise stop and say the period wasn't understood |
+| P3 | The request filter misses "Is our access control compliant?", "Sign off EXC-10025" and "Write a note to the customer…", but blocks "Update me on the status of ISS-3025" | Interviewers will try odd phrasings live | "The filter is a usability layer. The real control is that the tools can't write anything. In production I'd add a small intent classifier." Add the six phrasings as tests |
+| P4 | 5 of the 8 RAG eval questions are the exact questions the agent asks, so 8/8 mostly confirms those. On the local search, an off-topic question ("cafeteria menu policy") gets a confident cited answer, and reworded questions are right 3 times out of 8 | Shows whether the AI works on real questions | Run the same questions on Vector Search before the interview. Add a held-out set of reworded and off-topic questions and report its score separately: "tested on questions the system wasn't tuned on" |
+| P5 | The policy loader accepts bad files silently. A heading with no number merges into the wrong section, `##1.` with no space drops the whole policy, duplicate numbers create duplicate IDs (the refresh fails), and a typo in the classification hides the policy from everyone | A policy owner's typo silently changes what the system knows | Validate when loading: reject bad headings, empty documents, duplicate IDs and unknown classifications |
+| P6 | A stored chunk is refreshed only when its text or version changes. Reclassifying a policy as CONFIDENTIAL without a new version leaves it INTERNAL in the index, so the wrong people can still read it. Renamed headings keep their old titles | A real access-control leak path | Hash the whole record (every field), not just the text. Add a check that the index row count matches the table |
+| P7 | No run outputs, screenshots or exported dashboards are committed. The checklist's evidence lives only in the workspace | Reviewers can't verify the claims | Add `docs/evidence/` with screenshots or exports, and bring them to the interview in case the workspace is slow |
+| P8 | The risk model is trained on labels from a formula the author wrote, so its AUC measures the simulation | Model-risk reviewers will ask | Say it first: "the labels are simulated, so the metrics show the method, not real accuracy; real reviewer decisions would become the labels" |
+| P9 | The "agent" follows a fixed plan; the LLM only rewrites the recommendations | "Is this really an agent?" is a likely question | "A fixed plan makes every review complete and reproducible for audit. I'd let the model choose tools only with tracing, evaluation and human review in place" |
+
+The chunks stored today are correct: 45 chunks from 7 policies, all 15 fields filled, unique IDs, no text lost.
+P5 and P6 are about what happens when a policy changes.
+
+## Check the points yourself (2 minutes, no Databricks needed)
+Save this as `check.py` in the repo root, then run `pip install -r requirements-dev.txt && python check.py`.
+Each line prints what the code does today, next to what is expected.
+
+```python
+import os, sys, glob
+from datetime import date
+sys.path[:0] = ["src", "src/examiner"]
+from examiner import agent as ag
+try:
+    from examiner import rag
+except ImportError:
+    import rag                                   # original layout: src/rag.py
+    print("P1 CONFIRMED: rag.py is outside src/examiner/ (tests can't import it)")
+
+T = date(2026, 11, 27)
+print("\nP2 period/scope parsing")
+for q in ["Review access control for Sept 2026", "Review access control for 2026-13",
+          "Review AML and access control for October 2026"]:
+    s = ag.parse_scope(q, T); print(f"  {q!r} -> {s.review_scope} {s.period_label} errors={s.errors}")
+
+print("\nP3 request guard (expected: first 3 refused, last 3 allowed)")
+for q in ["Is our access control compliant?", "Sign off EXC-10025", "Write a note to the customer about EXC-10025",
+          "Update me on the status of ISS-3025", "Can you select the top exceptions from last month?",
+          "How should I update the issue status after remediation?"]:
+    print(f"  {q!r} -> {[g['code'] for g in ag.guard_request(q)] or 'allowed'}")
+
+print("\nP4 policy search, local BM25 path (expected section in brackets)")
+chunks = [c for f in sorted(glob.glob("resources/policies/*.md")) for c in rag.chunk_document(open(f).read(), f)]
+ix = rag.BM25Index(chunks)
+for q, exp in [("What's the cafeteria menu policy?", "NOT_FOUND"),
+               ("How often do admin accounts need recertifying?", "POL-ACC-002::s4.1"),
+               ("When a staff member leaves, how fast do we have to cut off their system access?", "POL-ACC-002::s4.3"),
+               ("Who must approve a large payment before it goes out?", "POL-AML-001::s3.2")]:
+    r = rag.answer_question(q, lambda q, k, c: ix.search(q, k=k, clearance=c), clearance="CONFIDENTIAL")
+    print(f"  {q!r} [{exp}] -> {r['status']} {[x['chunk_id'] for x in r['retrieved']][:1]}")
+
+print("\nP5 chunk loader on bad input")
+H = "---\ndoc_id: D\ntitle: T\nversion: 1\neffective_date: 2026-01-01\nowner: O\naccess_classification: %s\n---\n"
+for name, body, cls in [("no number", "## 1. A\nx.\n## Appendix\nCEO may waive.", "INTERNAL"),
+                        ("no space", "##1. A\nx.", "INTERNAL"),
+                        ("duplicate number", "## 2. A\nx.\n## 2. B\ny.", "INTERNAL"),
+                        ("typo class", "## 1. A\nx.", "CONFIDENTAL")]:
+    try:
+        print(f"  {name}: {[(c['chunk_id'], c['chunk_text'][:30]) for c in rag.chunk_document(H % cls + body, 'x.md')]} (no error)")
+    except Exception as e:
+        print(f"  {name}: rejected: {e}")
+
+print("\nP6 refresh rule in notebook 06:")
+print("  ", [l.strip() for l in open("notebooks/06_rag_policies.py") if "whenMatchedUpdateAll" in l][0])
+print("  content_sha256 covers chunk_text only -> a classification or heading change alone is not refreshed")
+```
+
+If a result doesn't match the point it's listed under, ignore that point. If Vector Search handles P4's questions well
+on Databricks, that point is mostly answered: keep the held-out set as evidence.
+
+---
+
+# Part 2. Improvement plan (for an AI coding assistant)
+
+Use only the tasks for points you agree with. Paths are from the repo root; line numbers are as of commit `91533a0`.
+Each task says what to change and how to prove it is done.
 
 ## Rules for the assistant
 - Do the tasks in order, one commit each. Do not change behaviour outside a task.
