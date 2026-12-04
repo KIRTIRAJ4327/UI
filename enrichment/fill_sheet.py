@@ -40,6 +40,16 @@ def load_results():
     return found
 
 
+def load_pass2():
+    """Pass-2 gap-fill results (results2/gap_*.json). Used only to fill fields pass 1 left empty."""
+    found = {}
+    for path in sorted(glob.glob(os.path.join(HERE, "results2", "gap_*.json"))):
+        with open(path, encoding="utf-8") as f:
+            for row in json.load(f)["rows"]:
+                found.setdefault(norm(row[0]), dict(zip(FIELDS, row)))
+    return found
+
+
 def status(companies, found):
     done = [norm(c) in found for c in companies]
     print(f"{sum(done)}/{len(companies)} companies processed")
@@ -49,7 +59,8 @@ def status(companies, found):
     print("run: python3 enrichment/batch_input.py <start> 25   to get the next batch input")
 
 
-def fill(found):
+def fill(found, found2=None):
+    found2 = found2 or {}
     wb = openpyxl.load_workbook(SRC)
     ws = wb.active
     hdr = {ws.cell(1, c).value: c for c in range(1, ws.max_column + 1)}
@@ -66,14 +77,24 @@ def fill(found):
             "Contact name": row.get("contact_name"),
             "Website": row.get("website"),
         }
+        keys = {"Phone 1": "phone1", "Phone 2": "phone2", "Email": "email",
+                "Contact name": "contact_name", "Website": "website"}
+        row2 = found2.get(norm(name)) or {}
+        added = [c for c, v in vals.items() if not v and row2.get(keys[c])]
+        for c in added:
+            vals[c] = row2[keys[c]]
         for col, v in vals.items():
             if v:
                 ws.cell(r, hdr[col]).value = v
         notes = []
-        if row.get("confidence"):
+        if row.get("confidence") and any(row.get(k) for k in keys.values()):
             notes.append(f"confidence: {row['confidence']}")
         if row.get("source_url"):
             notes.append(f"source: {row['source_url']}")
+        if added:
+            notes.append(f"2nd pass added {', '.join(added)} (confidence: {row2.get('confidence')}; source: {row2.get('source_url')})")
+        elif not any(row.get(k) for k in keys.values()) and row.get("confidence"):
+            notes.insert(0, f"confidence: {row['confidence']}")
         if not any(vals.values()):
             notes.insert(0, "no public contact info found")
         ws.cell(r, hdr["Comments"]).value = "; ".join(notes) or None
@@ -89,5 +110,5 @@ if __name__ == "__main__":
     if "--status" in sys.argv:
         status(companies, found)
     else:
-        fill(found)
+        fill(found, load_pass2())
         status(companies, found)
