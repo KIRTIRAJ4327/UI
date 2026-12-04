@@ -1,0 +1,12 @@
+{"start": 0, "rows": [
+{"email":null,"phone1":"709-738-2264","phone2":null,"company":"ACME Financial Services Inc.","website":null,"confidence":"medium","source_url":"https://www.yellowpages.ca/bus/Newfoundland-and-Labrador/St-John-s/ACME-Financial-Services-Inc/8201850.html","contact_name":"Roch Martin"},
+{"email":null,"phone1":null,"phone2":null,"company":"Greenstone Financial Solutions Ltd","website":null,"confidence":"low","source_url":"https://ised-isde.canada.ca/cipo/trademark-search/1089232","contact_name":null},
+{"email":"admin@acnfinancialgroup.com","phone1":"905-366-6182","phone2":"905-366-6180","company":"ACN Financial Group Inc.","website":"http://www.acnfinancialgroup.com/","confidence":"medium","source_url":"https://linkedin.com/company/acn-financial-group","contact_name":null},
+{"email":null,"phone1":null,"phone2":null,"company":"Acolit Capital Inc.","website":null,"confidence":"low","source_url":"https://ised-isde.canada.ca/cipo/trademark-search/2070757","contact_name":null},
+{"email":null,"phone1":null,"phone2":null,"company":"Acor Investissement & Assurances Inc.","website":null,"confidence":"medium","source_url":"https://lautorite.qc.ca/fileadmin/lautorite/bulletin/2026/vol23no16/vol23no16_3-5.pdf","contact_name":"Yohann Corbeil"},
+{"email":"info@acquirefinancialinc.com","phone1":"705-503-9692","phone2":null,"company":"Acquire Financial Inc","website":"https://acquirefinancialinc.com/","confidence":"high","source_url":"https://acquirefinancialinc.com/about-us/","contact_name":"Allan Platsko"},
+{"email":"info@acquirewm.ca","phone1":"204-989-0532","phone2":"204-992-3546","company":"Acquire Wealth Management","website":"https://acquirewm.ca/","confidence":"high","source_url":"https://acquirewm.ca/our-team/","contact_name":"Brad Rice"},
+{"email":"info@actifsf.ca","phone1":"418-476-3979","phone2":"1-888-626-3089","company":"Actif Santre Financiere Inc","website":"https://www.actifsf.ca/","confidence":"high","source_url":"https://www.actifsf.ca/en/privacy-policy","contact_name":"Jean-Guy Lamontagne"},
+{"email":null,"phone1":null,"phone2":null,"company":"Actifs Finances Inc","website":null,"confidence":"medium","source_url":"https://lautorite.qc.ca/fileadmin/lautorite/bulletin/2025/vol22no30/vol22no30_3-5.pdf","contact_name":"Victor Ngouabé"},
+{"email":null,"phone1":"250-490-3535","phone2":null,"company":"Action Financial Group Ltd.","website":null,"confidence":"low","source_url":"https://openbiz.ca/general/2068684-action-financial-group-ltd/","contact_name":"David Dryburgh"}
+]}
